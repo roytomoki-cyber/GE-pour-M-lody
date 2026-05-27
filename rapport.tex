@@ -1,0 +1,594 @@
+\documentclass[11pt,a4paper]{article}
+
+% ======== ENCODAGE & LANGUE ========
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% ======== MISE EN PAGE ========
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% ======== MATHS & PHYS ========
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{siunitx}
+\sisetup{
+    locale=FR,
+    output-decimal-marker={,},
+    per-mode=symbol,
+    group-separator={\,},
+    group-minimum-digits=4,
+    range-phrase={~à~},
+    range-units=single
+}
+\DeclareSIUnit\Pa{Pa}
+
+% ======== TABLEAUX ========
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage[table]{xcolor}
+\definecolor{rowbg}{HTML}{E8EEF7}
+\definecolor{hdrbg}{HTML}{305496}
+\definecolor{hdrfg}{HTML}{FFFFFF}
+\definecolor{accent}{HTML}{C00000}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% ======== GRAPHIQUES ========
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+
+% ======== HYPERLIENS ========
+\usepackage[hidelinks,colorlinks=true,linkcolor=hdrbg,urlcolor=hdrbg,citecolor=hdrbg]{hyperref}
+
+% ======== TITRE & EN-TÊTES ========
+\titleformat{\section}{\Large\bfseries\color{hdrbg}}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries\color{hdrbg}}{\thesubsection}{1em}{}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Projet GE — Réseau de chauffage}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ======== ENVIRONNEMENT QUESTION ========
+\newenvironment{question}[1]{%
+    \par\medskip\noindent
+    \textbf{\color{hdrbg}#1}\par\nobreak\vspace{2pt}}{}
+
+% ======== BOÎTE RÉSULTAT ========
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\newtcolorbox{resultbox}[1][]{%
+    enhanced, breakable,
+    colback=hdrbg!5, colframe=hdrbg!70,
+    boxrule=0.6pt, arc=2pt,
+    left=8pt, right=8pt, top=4pt, bottom=4pt,
+    fonttitle=\bfseries\color{white},
+    coltitle=white, colbacktitle=hdrbg,
+    title={#1}}
+
+% =====================================================================
+\begin{document}
+
+% ========== PAGE DE TITRE ==========
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+
+{\Huge\bfseries\color{hdrbg} Projet de génie énergétique\par}
+\vspace{0.6cm}
+{\Large Étude d'un réseau de distribution et de production de chauffage\par}
+\vspace{0.3cm}
+{\Large d'un bâtiment d'habitation\par}
+
+\vspace{2.5cm}
+\rule{0.8\linewidth}{0.4pt}\par
+\vspace{0.6cm}
+{\large Dimensionnement complet : radiateurs, canalisations, équilibrage hydraulique, pompe et échangeur de chaleur à plaques\par}
+\vspace{0.5cm}
+\rule{0.8\linewidth}{0.4pt}\par
+\vfill
+
+\begin{tabular}{rl}
+\textbf{Sujet}    & 24~février 2025 \\
+\textbf{Bâtiment} & 3 étages, 9 appartements \\
+\textbf{Puissance totale}  & \SI{44.89}{\kilo\watt} \\
+\textbf{Régime radiateur}  & \SI{70}{\degreeCelsius}/\SI{50}{\degreeCelsius} (haute température) \\
+\textbf{Réseau de chaleur} & \SI{80}{\degreeCelsius} via échangeur à plaques \\
+\end{tabular}
+
+\vspace{2cm}
+{\small\itshape Rapport produit en accompagnement du dossier de calculs (\texttt{dimensionnement.xlsx}) et du code source (\texttt{src/compute.py}).}
+\end{titlepage}
+
+% ========== TABLE DES MATIÈRES ==========
+\tableofcontents
+\thispagestyle{fancy}
+\newpage
+
+% =====================================================================
+\section{Introduction et données}
+% =====================================================================
+
+L'immeuble étudié est un bâtiment résidentiel de trois étages comportant neuf appartements. La chaleur est fournie par un réseau urbain à \SI{80}{\degreeCelsius} via un échangeur à plaques. Le réseau secondaire alimente neuf radiateurs haute température (régime 70/50) selon l'architecture en colonnes B-C-D (cf.~figure~1 de l'énoncé). L'objectif du projet est de dimensionner l'ensemble : émetteurs, canalisations, équilibrage, pompe et échangeur.
+
+\subsection*{Données de l'énoncé}
+
+\begin{minipage}[t]{0.48\linewidth}
+\textbf{Régime thermique}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item $T_{in}=\SI{70}{\degreeCelsius}$, $T_{out}=\SI{50}{\degreeCelsius}$
+\item $T_{int}=\SI{20}{\degreeCelsius}$, $T_{ext,nom}=\SI{-7}{\degreeCelsius}$
+\item Exposant $n=1{,}3$ (norme EN~442-2)
+\item Émissivité radiateur $\varepsilon=0{,}92$
+\item Part radiative au nominal : \SI{30}{\percent}
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\textbf{Régime hydraulique}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item $v_{max}=\SI{0.5}{\meter\per\second}$ (acoustique)
+\item Rugosité acier $\varepsilon_p=\SI{0.2}{\milli\meter}$
+\item Pertes de charge radiateur : \SI{220}{\Pa}
+\item $T_{départ,RDC}=\SI{80}{\degreeCelsius}$, pincement \SI{1.5}{\degreeCelsius}
+\end{itemize}
+\end{minipage}
+
+\subsection*{Propriétés de l'eau à \texorpdfstring{$T_m=\SI{60}{\degreeCelsius}$}{Tm=60°C}}
+
+\begin{center}
+\begin{tabular}{lcl}
+\toprule
+Masse volumique     & $\rho$  & \SI{983.2}{\kilogram\per\meter\cubed} \\
+Viscosité dynamique & $\mu$   & \SI{4.66e-4}{\Pa\second} \\
+Chaleur massique    & $c_p$   & \SI{4185}{\joule\per\kilogram\per\kelvin} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Puissances nominales des radiateurs}
+
+\begin{center}
+\begin{tabular}{lccccccccc}
+\toprule
+\rowcolor{hdrbg}
+\textcolor{hdrfg}{Radiateur} & \textcolor{hdrfg}{1} & \textcolor{hdrfg}{2} & \textcolor{hdrfg}{3} & \textcolor{hdrfg}{4} & \textcolor{hdrfg}{5} & \textcolor{hdrfg}{6} & \textcolor{hdrfg}{7} & \textcolor{hdrfg}{8} & \textcolor{hdrfg}{9} \\
+$P$ (\si{\kilo\watt}) & 4{,}49 & 5{,}44 & 3{,}67 & 1{,}09 & 1{,}46 & 4{,}74 & 12 & 2{,}4 & 9{,}6 \\
+\bottomrule
+\end{tabular}
+\par\smallskip\small Puissance totale : $\sum P_i = \SI{44.89}{\kilo\watt}$.
+\end{center}
+
+% =====================================================================
+\section{Dimensionnement des radiateurs}
+% =====================================================================
+
+\subsection{Question~2.1 — Débits massiques par radiateur}
+
+\begin{question}{Démarche}\end{question}
+Sur un radiateur, le bilan d'énergie en régime permanent donne~:
+\begin{equation}
+P_{rad} = \dot{m}\,c_p\,(T_{in}-T_{out})
+\end{equation}
+soit, $\Delta T_{eau}=T_{in}-T_{out}=\SI{20}{\kelvin}$ étant fixé par le régime nominal~:
+\begin{equation}
+\boxed{\dot{m}_i = \dfrac{P_i}{c_p\,\Delta T_{eau}}}
+\qquad\Longleftrightarrow\qquad
+\dot{m}_i = \dfrac{P_i}{83\,700}\quad\text{(en kg/s, avec $P$ en W)}
+\end{equation}
+
+\begin{question}{Résultats}\end{question}
+\begin{center}\small
+\begin{tabular}{lrrrrrrrrr|r}
+\toprule
+\rowcolor{hdrbg}
+\textcolor{hdrfg}{Rad.} & \textcolor{hdrfg}{1} & \textcolor{hdrfg}{2} & \textcolor{hdrfg}{3} & \textcolor{hdrfg}{4} & \textcolor{hdrfg}{5} & \textcolor{hdrfg}{6} & \textcolor{hdrfg}{7} & \textcolor{hdrfg}{8} & \textcolor{hdrfg}{9} & \textcolor{hdrfg}{Total} \\
+\midrule
+$\dot{m}$ (g/s) & 53{,}64 & 64{,}99 & 43{,}85 & 13{,}02 & 17{,}44 & 56{,}63 & 143{,}37 & 28{,}67 & 114{,}70 & 536{,}3 \\
+$Q$ (\si{\cubic\meter\per\hour}) & 0{,}196 & 0{,}238 & 0{,}161 & 0{,}048 & 0{,}064 & 0{,}207 & 0{,}525 & 0{,}105 & 0{,}420 & 1{,}964 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{resultbox}[Débit total]
+$\dot{m}_{tot}=\SI{0.5363}{\kilogram\per\second}\;=\;\SI{1.964}{\cubic\meter\per\hour}$
+\end{resultbox}
+
+\subsection{Question~2.2 — Coefficient d'échange global $U$}
+
+\begin{question}{Justification de la linéarisation du transfert radiatif}\end{question}
+Le flux radiatif d'un radiateur s'écrit
+\begin{equation}
+\Phi_{rad}=\varepsilon\,\sigma\,A\,(T_s^4-T_{int}^4),
+\end{equation}
+avec $T_s\approx T_m=\SI{60}{\degreeCelsius}=\SI{333.15}{\kelvin}$ et $T_{int}=\SI{293.15}{\kelvin}$. La factorisation
+\begin{equation}
+T_s^4-T_{int}^4 = (T_s^2+T_{int}^2)(T_s+T_{int})(T_s-T_{int})
+\end{equation}
+fait apparaître naturellement un coefficient d'échange linéarisé
+\begin{equation}
+\boxed{h_r = \varepsilon\,\sigma\,(T_s^2+T_{int}^2)(T_s+T_{int})\;\approx\;4\,\varepsilon\,\sigma\,T_m^3}
+\end{equation}
+puisque $T_s\approx T_{int}$ à \SI{40}{\kelvin} près sur des températures absolues d'environ \SI{313}{\kelvin}. L'application numérique donne~:
+\begin{align*}
+h_r^{\text{exact}} &= 0{,}92\times 5{,}67\cdot 10^{-8}\times(333{,}15^2+293{,}15^2)(333{,}15+293{,}15)\\
+&= \SI{6.434}{\watt\per\meter\squared\per\kelvin}\\[2pt]
+h_r^{\,4\varepsilon\sigma T_m^3} &= \SI{6.408}{\watt\per\meter\squared\per\kelvin}\quad(\text{erreur }<\SI{0.5}{\percent})
+\end{align*}
+La linéarisation est donc parfaitement justifiée tant que l'on opère au voisinage du régime nominal.
+
+\begin{question}{Expression de $U$}\end{question}
+L'équation~(1) du sujet, $P_{rad}=UA\,\Delta T^n$ avec $\Delta T = T_m-T_{int}$, regroupe convection et rayonnement linéarisé dans un coefficient global empirique $U$. La part radiative étant de \SI{30}{\percent} au nominal~:
+\begin{equation}
+\underbrace{h_r\,A\,\Delta T}_{\text{rayonnement}} \;=\; 0{,}3\;\underbrace{U\,A\,\Delta T^n}_{=P_{rad}}
+\quad\Longrightarrow\quad
+\boxed{U=\dfrac{h_r}{0{,}3\,\Delta T^{n-1}}}
+\end{equation}
+soit, à $\Delta T = \SI{40}{\kelvin}$ et $n=1{,}3$ :
+\begin{equation}
+U = \dfrac{6{,}434}{0{,}3\times 40^{0{,}3}} = \dfrac{6{,}434}{0{,}3\times 3{,}024}
+\;=\;\SI{7.092}{\watt\per\meter\squared\per\kelvin^{1.3}}
+\end{equation}
+
+\begin{question}{Surface des radiateurs}\end{question}
+$A_i = P_i / (U\,\Delta T^n) = P_i / 858$~W/m$^2$.
+
+\begin{center}\small
+\begin{tabular}{lccccccccc|c}
+\toprule
+\rowcolor{hdrbg}
+\textcolor{hdrfg}{Rad.} & \textcolor{hdrfg}{1} & \textcolor{hdrfg}{2} & \textcolor{hdrfg}{3} & \textcolor{hdrfg}{4} & \textcolor{hdrfg}{5} & \textcolor{hdrfg}{6} & \textcolor{hdrfg}{7} & \textcolor{hdrfg}{8} & \textcolor{hdrfg}{9} & \textcolor{hdrfg}{$\Sigma$} \\
+\midrule
+$A$ (\si{\square\meter}) & 5{,}23 & 6{,}34 & 4{,}28 & 1{,}27 & 1{,}70 & 5{,}53 & 13{,}99 & 2{,}80 & 11{,}19 & 52{,}33 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{resultbox}[Coefficient global et surface totale]
+$U = \SI{7.09}{\watt\per\meter\squared\per\kelvin^{1.3}}$\quad — \quad surface totale d'émetteurs $\sum A_i = \SI{52.3}{\meter\squared}$.
+\end{resultbox}
+
+% =====================================================================
+\section{Dimensionnement des canalisations}
+% =====================================================================
+
+\subsection{Question~3.1 — Méthode et tableau complet}
+
+\begin{question}{Procédure pour chaque tronçon}\end{question}
+\begin{enumerate}
+\item Débit volumique $Q=\dot m/\rho$, obtenu par conservation aux n\oe{}uds (les colonnes B/C/D collectent les débits selon le schéma de l'énoncé).
+\item Diamètre théorique à $v_{max}$ :
+$\displaystyle D_{th}=\sqrt{\dfrac{4Q}{\pi v_{max}}}$.
+\item Choix du DN immédiatement supérieur dans le tableau des aciers (annexe~4 de l'énoncé).
+\item Vitesse réelle $\;v=4Q/(\pi D^2)$.
+\item Nombre de Reynolds $\;Re=\rho v D/\mu$.
+\item Coefficient de Darcy : Blasius si laminaire, Haaland sinon :
+\begin{equation}
+Re<2000 : \;\lambda=\frac{64}{Re}
+\qquad
+Re>3000 : \;\dfrac{1}{\sqrt\lambda}=-1{,}8\log_{10}\!\left(\dfrac{6{,}9}{Re}+\left(\dfrac{\varepsilon_p}{3{,}7D}\right)^{1{,}11}\right)
+\end{equation}
+\item Perte de charge $\;\Delta P=\lambda\,\dfrac{L}{D}\,\dfrac{\rho v^2}{2}$.
+\item Résistance hydraulique $\;Z=\Delta P/Q^2$.
+\end{enumerate}
+Tous les tronçons étudiés présentent un nombre de Reynolds compris entre 4\,000 et 37\,000~: l'écoulement est turbulent et la formule de Haaland s'applique sans interpolation.
+
+\subsection{Question~3.3 — Expression et valeurs de la résistance hydraulique $Z$}
+Pour un tronçon, l'analogie hydraulique-électrique de l'annexe 6 du sujet conduit à
+\begin{equation}
+\Delta P = Z\,Q^2 \quad\text{avec}\quad
+\boxed{Z = \dfrac{\lambda}{2\,\rho}\cdot\dfrac{L\,\rho^2}{D\,(\pi D^2/4)^2}
+       = \dfrac{8\,\lambda\,L\,\rho}{\pi^2 D^5}}
+\end{equation}
+(unités $\si{\kilogram\per\meter\tothe{7}}$). Pour les radiateurs ($\Delta P_{rad}=\SI{220}{\Pa}$ supposé constant à débit nominal), la résistance équivalente vaut $Z_{rad,i}=\Delta P_{rad}/Q_i^2$, soit de $\SI{1.6e7}{}$ à $\SI{1.2e9}{\kilogram\per\meter\tothe{7}}$ selon le radiateur.
+
+Les valeurs détaillées tronçon par tronçon sont reportées dans le tableau~\ref{tab:troncons} (annexe).
+
+\subsection{Question~3.2 — Branche la plus défavorable}
+
+Une \emph{branche} désigne ici le trajet hydraulique aller-retour entre l'échangeur (point A) et un radiateur donné. On la décompose en somme de tronçons, complétée des pertes de charge dans le radiateur~:
+\begin{equation}
+\Delta P_{branche,i} = \sum_{t\,\in\,\text{trajet }i} \Delta P_t \;+\; \Delta P_{rad}.
+\end{equation}
+
+\begin{center}\small
+\begin{tabular}{ccccccccc}
+\toprule
+\rowcolor{hdrbg}
+\textcolor{hdrfg}{Branche} & \textcolor{hdrfg}{1} & \textcolor{hdrfg}{2} & \textcolor{hdrfg}{3} & \textcolor{hdrfg}{4} & \textcolor{hdrfg}{5} & \textcolor{hdrfg}{6} & \textcolor{hdrfg}{7} & \textcolor{hdrfg}{8} \\
+$\Delta P$ (kPa) & 7{,}06 & 5{,}27 & 9{,}16 & 12{,}49 & 16{,}02 & 14{,}60 & 15{,}50 & 16{,}04 \\
+\midrule
+\rowcolor{accent!10}
+\textbf{Branche 9} & \multicolumn{8}{c}{$\Delta P_{branche\,9}=\textcolor{accent}{\mathbf{17{,}30\;\text{kPa}}}\;\to$ branche la plus défavorable} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{resultbox}[Branche la plus défavorable]
+La branche~9 (radiateur 9, colonne D, 3\textsuperscript{e} étage : long trajet horizontal AB+BC+CD jusqu'à la colonne la plus éloignée, ascension complète en colonne D, retour intégral par EF+FG+GH) est la plus défavorable~:
+$$\Delta P_{max}=\Delta P_9 = \SI{17.30}{\kilo\Pa}\quad\text{(soit \SI{1.76}{m\,CE})}.$$
+\end{resultbox}
+
+% =====================================================================
+\section{Équilibrage hydraulique}
+% =====================================================================
+
+\subsection{Question~3.4 — Le réseau est-il équilibré ?}
+
+Un réseau est équilibré lorsque toutes les branches présentent la même perte de charge totale, égale à la hauteur manométrique de la pompe~:
+$\;\Delta H_{br_1}=\Delta H_{br_2}=\cdots=\Delta H_{br_9}=HMT_{pompe}.$
+Or les branches calculées au paragraphe précédent vont de \SI{5.27}{\kilo\Pa} (branche~2) à \SI{17.30}{\kilo\Pa} (branche~9), soit un rapport \textbf{3{,}28} entre les deux extrêmes.
+
+\begin{resultbox}[Conclusion]
+\textbf{Le réseau \emph{n'est pas} équilibré dans son état actuel.} L'écart de pression entre branches est tel qu'à HMT imposée, certains radiateurs seront massivement sur-alimentés tandis que le radiateur~9 atteindra à peine son débit nominal.
+\end{resultbox}
+
+\subsection{Question~3.5 — Auto-équilibrage : débits réels}
+
+Les débits dans les branches s'adaptent automatiquement pour que la pression aux bornes du réseau soit cohérente entre toutes les branches en parallèle. En traitant les 9 branches comme purement parallèles entre la sortie et l'entrée de la pompe, on définit pour chacune une résistance hydraulique
+\begin{equation}
+Z_{branche,i} = \sum_{t\,\in\,\text{trajet }i} Z_t \;+\; Z_{rad,i}
+\end{equation}
+et la résistance globale du réseau vaut~:
+\begin{equation}
+\boxed{\dfrac{1}{\sqrt{Z_{global}}} = \sum_{i=1}^{9}\dfrac{1}{\sqrt{Z_{branche,i}}}}
+\end{equation}
+La pompe doit fournir au moins $HMT=\Delta P_{max}$ pour que la branche~9 atteigne son débit nominal. À cette HMT imposée, les autres branches passent~:
+\begin{equation}
+Q_{i,\,réel} = \sqrt{\dfrac{HMT}{Z_{branche,i}}}
+\end{equation}
+et la puissance émise par chaque radiateur (régime de température conservé d'après l'énoncé) suit la même proportion : $P_{i,\,réel} = \dot m_{i,\,réel}\,c_p\,\Delta T_{eau}$.
+
+\begin{center}\small
+\begin{tabular}{lcccccccccc}
+\toprule
+\rowcolor{hdrbg}
+\textcolor{hdrfg}{Rad.} & \textcolor{hdrfg}{1} & \textcolor{hdrfg}{2} & \textcolor{hdrfg}{3} & \textcolor{hdrfg}{4} & \textcolor{hdrfg}{5} & \textcolor{hdrfg}{6} & \textcolor{hdrfg}{7} & \textcolor{hdrfg}{8} & \textcolor{hdrfg}{9} & \textcolor{hdrfg}{$\Sigma$} \\
+\midrule
+$\dot m_{nom}$ (g/s)    & 53{,}6 & 65{,}0 & 43{,}9 & 13{,}0 & 17{,}4 & 56{,}6 & 143{,}4 & 28{,}7 & 114{,}7 & 536 \\
+$\dot m_{réel}$ (g/s)   & 99{,}9 & 162{,}6 & 72{,}0 & 32{,}2 & 32{,}9 & 106{,}4 & 275{,}5 & 89{,}8 & 209{,}5 & 1081 \\
+ratio (\%)              & 186 & 250 & 164 & 247 & 189 & 188 & 192 & \cellcolor{accent!15}\textbf{313} & 183 & 202 \\
+$P_{réel}$ (kW)         & 8{,}4 & 13{,}6 & 6{,}0 & 2{,}7 & 2{,}8 & 8{,}9 & 23{,}1 & 7{,}5 & 17{,}5 & 90{,}5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$Z_{global}^{\,\text{non éq.}} = \SI{1.43e10}{\kilogram\per\meter\tothe{7}}$.
+
+\begin{resultbox}[Constat \& importance de l'équilibrage]
+Dans son état non équilibré, le réseau délivrerait jusqu'à \textbf{313\,\% du débit nominal} au radiateur~8, et le débit total atteindrait $\approx \SI{3.96}{\cubic\meter\per\hour}$ (le double du nominal) — ce que la pompe ne pourrait pas soutenir sans s'éloigner de son point optimal. \textbf{Conséquence directe~:} les appartements du bas surchaufferaient massivement tandis que les étages élevés (notamment le rad.~9) seraient à peine chauffés. L'équilibrage est donc \emph{indispensable} pour assurer la répartition correcte des puissances.
+\end{resultbox}
+
+\subsection{Question~3.6 — Équilibrage par vannes statiques}
+
+On rétablit l'équilibrage en ajoutant sur chaque branche une vanne dont la perte de charge compense la différence entre la branche défavorable et la branche considérée~:
+\begin{equation}
+\boxed{\Delta P_{vanne,i} = \Delta P_{max} - \Delta P_{branche,i}}
+\qquad\Longrightarrow\qquad
+Z_{vanne,i} = \dfrac{\Delta P_{vanne,i}}{Q_{i,nom}^2}.
+\end{equation}
+
+\begin{center}\small
+\begin{tabular}{lccccccccc}
+\toprule
+\rowcolor{hdrbg}
+\textcolor{hdrfg}{Branche} & \textcolor{hdrfg}{1} & \textcolor{hdrfg}{2} & \textcolor{hdrfg}{3} & \textcolor{hdrfg}{4} & \textcolor{hdrfg}{5} & \textcolor{hdrfg}{6} & \textcolor{hdrfg}{7} & \textcolor{hdrfg}{8} & \textcolor{hdrfg}{9} \\
+\midrule
+$\Delta P_{vanne}$ (kPa) & 10{,}24 & 12{,}03 & 8{,}14 & 4{,}81 & 1{,}28 & 2{,}70 & 1{,}80 & 1{,}26 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Après équilibrage, toutes les branches présentent la même perte de charge totale égale à $\Delta P_{max}=\SI{17.30}{\kilo\Pa}$. La résistance globale du réseau équilibré s'obtient par~:
+\begin{equation}
+\dfrac{1}{\sqrt{Z_{global}^{\,eq}}} = \sum_{i=1}^{9}\dfrac{Q_{i,nom}}{\sqrt{\Delta P_{max}}}
+\quad\Longrightarrow\quad
+\boxed{Z_{global}^{\,eq} = \dfrac{\Delta P_{max}}{Q_{tot,nom}^2} = \SI{5.81e10}{\kilogram\per\meter\tothe{7}}}
+\end{equation}
+
+% =====================================================================
+\section{Question~3.7 — Choix de la pompe}
+% =====================================================================
+
+À réseau équilibré, le point de fonctionnement est unique~:
+\begin{align}
+HMT &= \Delta P_{max} = \SI{17.30}{\kilo\Pa}\;\approx\;\SI{1.76}{m\,CE},\\
+Q_{pompe} &= Q_{tot,nom} = \SI{1.964}{\cubic\meter\per\hour}.
+\end{align}
+La puissance hydraulique vaut~:
+\begin{equation}
+P_{hyd} = \Delta P_{max}\cdot Q_{tot} = 17\,300 \times 5{,}46\cdot 10^{-4} = \SI{9.44}{\watt}.
+\end{equation}
+
+\begin{question}{Lecture des courbes (annexe~7 du sujet)}\end{question}
+Au point $(Q=\SI{1.96}{m^3/h},\,HMT=\SI{17.3}{kPa})$, on cherche la pompe la plus économique dont la courbe passe \emph{au-dessus} du point. Les caractéristiques en présence sont des circulateurs Grundfos~Alpha~:
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \textbf{Alpha1 25-50 130} : HMT max \SI{50}{\kilo\Pa} ($\sim$ \SI{5}{\meter}). Point limite, peu de marge.
+\item \textbf{Alpha1 25-60 130} : HMT max \SI{60}{\kilo\Pa} ($\sim$ \SI{6}{\meter}). \textcolor{accent}{Couvre le point avec une marge confortable, c'est le choix recommandé.}
+\item Les Alpha2 (32-80, 15-80) sont surdimensionnés.
+\end{itemize}
+
+\begin{resultbox}[Choix de la pompe]
+\textbf{Circulateur Grundfos Alpha1~25-60 130} : HMT $\sim$\SI{6}{m\,CE} à débit nul, fournissant $\approx$\SI{30}{\kilo\Pa} au point d'opération à $Q=\SI{2}{m^3/h}$, soit une marge $\times 1{,}7$ par rapport au besoin. Adapté aux débits faibles d'un immeuble résidentiel.
+\end{resultbox}
+
+% =====================================================================
+\section{Question~3.8 — Échangeur de chaleur à plaques}
+% =====================================================================
+
+L'échangeur transfère la puissance $P_{tot}=\SI{44.89}{\kilo\watt}$ entre le réseau de chaleur urbain (côté \emph{chaud}) et le réseau de distribution interne (côté \emph{froid}). L'hypothèse d'isolation parfaite des canalisations conduit à~:
+\begin{itemize}
+\item côté froid (boucle radiateurs) : $T_{froid,in}=\SI{50}{\degreeCelsius}$, $T_{froid,out}=\SI{70}{\degreeCelsius}$, $\dot m_{froid}=\SI{0.5363}{kg/s}$ ;
+\item côté chaud (réseau urbain) : $T_{chaud,in}=\SI{80}{\degreeCelsius}$, à déterminer pour $T_{chaud,out}$.
+\end{itemize}
+La configuration la plus courante d'un échangeur à plaques est le contre-courant. Le pincement (\SI{1.5}{\degreeCelsius}) impose~:
+\begin{equation}
+T_{chaud,out} = T_{froid,in} + \text{pincement} = 50 + 1{,}5 = \SI{51.5}{\degreeCelsius}.
+\end{equation}
+Le bilan thermique fournit le débit côté chaud~:
+\begin{equation}
+\dot m_{chaud} = \dfrac{P_{tot}}{c_p\,(T_{chaud,in}-T_{chaud,out})}
+= \dfrac{44\,890}{4185\times 28{,}5} = \SI{0.376}{kg/s}.
+\end{equation}
+
+\begin{question}{Identification de C\textsubscript{min}}\end{question}
+\[
+C_{chaud}=\dot m_{chaud}c_p=\SI{1575}{W/K},\quad
+C_{froid}=\dot m_{froid}c_p=\SI{2244}{W/K}
+\;\Longrightarrow\; C_{min}=C_{chaud}.
+\]
+
+\begin{question}{Efficacité}\end{question}
+\begin{equation}
+\boxed{E = \dfrac{q}{q_{max}} = \dfrac{C_{min}(T_{chaud,in}-T_{chaud,out})}{C_{min}(T_{chaud,in}-T_{froid,in})}
+= \dfrac{T_{chaud,in}-T_{chaud,out}}{T_{chaud,in}-T_{froid,in}} = \dfrac{28{,}5}{30} = 0{,}95}
+\end{equation}
+
+À titre indicatif, la moyenne logarithmique de température (DTLM) vaut~:
+\[
+\Delta T_{LM} = \dfrac{(\SI{80}{\degreeCelsius}-\SI{70}{\degreeCelsius})-(\SI{51.5}{\degreeCelsius}-\SI{50}{\degreeCelsius})}{\ln\!\dfrac{10}{1{,}5}} = \SI{4.48}{K}
+\]
+(faible DTLM caractéristique d'un échangeur à plaques très performant, à grande surface d'échange).
+
+\begin{resultbox}[Performance de l'échangeur]
+Efficacité $E = 0{,}95$ — débit côté chaud $\dot m_{chaud}=\SI{0.376}{kg/s}$ — DTLM $=\SI{4.48}{K}$. Le pincement très faible (\SI{1.5}{\degreeCelsius}) impose une grande surface d'échange, ce qui est cohérent avec la compacité d'un échangeur à plaques.
+\end{resultbox}
+
+% =====================================================================
+\section{Synthèse globale}
+% =====================================================================
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{L{6.2cm}cl}
+\toprule
+\rowcolor{hdrbg}
+\textcolor{hdrfg}{\textbf{Grandeur}} & \textcolor{hdrfg}{\textbf{Valeur}} & \textcolor{hdrfg}{\textbf{Unité}} \\
+\midrule
+Puissance thermique totale          & 44{,}89   & kW \\
+\rowcolor{rowbg}
+Débit massique total (nominal)      & 0{,}5363  & kg/s \\
+Débit volumique total (nominal)     & 1{,}964   & m\textsuperscript{3}/h \\
+\rowcolor{rowbg}
+Coefficient global $U$              & 7{,}092   & W/(m\textsuperscript{2}$\cdot$K\textsuperscript{1,3}) \\
+$h_r$ linéarisé                     & 6{,}434   & W/(m\textsuperscript{2}$\cdot$K) \\
+\rowcolor{rowbg}
+Surface totale des émetteurs        & 52{,}33   & m\textsuperscript{2} \\
+Branche la plus défavorable         & Rad.~9 (col.~D, étage~3) & — \\
+\rowcolor{rowbg}
+$\Delta P_{max}$ (branche défavorable) & 17{,}30 & kPa \\
+$\Delta P_{min}$ (branche favorable)   & 5{,}27  & kPa \\
+\rowcolor{rowbg}
+$Z_{global}$ équilibré              & $5{,}81\cdot 10^{10}$ & kg/m\textsuperscript{7} \\
+HMT de la pompe                     & 17{,}30   & kPa \\
+\rowcolor{rowbg}
+Puissance hydraulique pompe         & 9{,}44    & W \\
+Modèle de pompe recommandé          & \multicolumn{2}{l}{Grundfos Alpha1 25-60 130} \\
+\rowcolor{rowbg}
+Débit côté chaud échangeur          & 0{,}376   & kg/s \\
+$T_{chaud,out}$                     & 51{,}5    & °C \\
+\rowcolor{rowbg}
+Efficacité de l'échangeur $E$       & 0{,}95    & — \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Conclusions}
+
+\begin{itemize}\setlength{\itemsep}{3pt}
+\item Le dimensionnement \emph{thermique} (radiateurs) conduit à des surfaces d'émetteurs comprises entre \SI{1.3}{\meter\squared} (Rad.~4, \SI{1.09}{kW}) et \SI{14}{\meter\squared} (Rad.~7, \SI{12}{kW}), valeurs cohérentes avec des installations résidentielles classiques en haute température.
+\item Le dimensionnement \emph{hydraulique} (canalisations) impose des DN de 8 à 40 mm. L'écoulement reste turbulent partout ($Re\geq 4\,000$), ce qui valide l'emploi de la formule de Haaland.
+\item Le réseau dans son état initial n'est pas équilibré : le rapport entre la branche la plus et la moins défavorable atteint un facteur 3{,}3. Sans vannes d'équilibrage, le débit total observé serait le double du débit nominal, avec des écarts de débit allant de +60\,\% à +210\,\% selon les radiateurs — situation inacceptable en exploitation.
+\item L'équilibrage par vannes statiques résout le problème en imposant $\Delta P_{vanne,i}=\Delta P_{max}-\Delta P_{br,i}$, soit jusqu'à \SI{12}{\kilo\Pa} sur la branche~2 (la plus courte).
+\item Le couple HMT/débit (\SI{17.3}{\kilo\Pa}, \SI{1.96}{m^3/h}) est aisément couvert par un circulateur résidentiel standard ; la puissance hydraulique très faible (\SI{9}{\watt}) confirme que le projet est raisonnable.
+\item L'échangeur à plaques avec un pincement de \SI{1.5}{\degreeCelsius} atteint une efficacité de 95\,\%, ce qui est typique de cette technologie compacte.
+\end{itemize}
+
+% =====================================================================
+\appendix
+\section{Tableau récapitulatif du dimensionnement des canalisations}
+\label{tab:troncons}
+% =====================================================================
+
+\small
+\begin{longtable}{lrrrrrrrr}
+\toprule
+\rowcolor{hdrbg}
+\textcolor{hdrfg}{\textbf{Tronçon}} &
+\textcolor{hdrfg}{$L$ (m)} &
+\textcolor{hdrfg}{$\dot m$ (kg/s)} &
+\textcolor{hdrfg}{$\varnothing_{th}$ (mm)} &
+\textcolor{hdrfg}{DN} &
+\textcolor{hdrfg}{$v$ (m/s)} &
+\textcolor{hdrfg}{$\lambda$} &
+\textcolor{hdrfg}{$\Delta P$ (kPa)} &
+\textcolor{hdrfg}{$Z$ ($10^{10}$\,kg/m\textsuperscript{7})} \\
+\midrule
+\endhead
+AB    & 8   & 0{,}5363 & 37{,}27 & 40 & 0{,}434 & 0{,}0326 & 0{,}60   & 0{,}20 \\
+BC    & 42  & 0{,}3738 & 31{,}12 & 32 & 0{,}445 & 0{,}0346 & 4{,}28   & 2{,}96 \\
+CD    & 31  & 0{,}2867 & 27{,}25 & 32 & 0{,}341 & 0{,}0353 & 1{,}89   & 2{,}23 \\[2pt]
+BB1   & 3   & 0{,}1625 & 20{,}51 & 25 & 0{,}311 & 0{,}0384 & 0{,}21   & 0{,}77 \\
+B1B2  & 3   & 0{,}1088 & 16{,}79 & 20 & 0{,}352 & 0{,}0415 & 0{,}38   & 3{,}10 \\
+B2B3  & 5   & 0{,}0439 & 10{,}66 & 10 & 0{,}394 & 0{,}0495 & 1{,}58   & 79{,}2 \\
+B1B1a & 4   & 0{,}0536 & 11{,}79 & 10 & 0{,}482 & 0{,}0488 & 1{,}86   & 62{,}5 \\
+B2B2a & 3   & 0{,}0650 & 12{,}97 & 15 & 0{,}374 & 0{,}0457 & 0{,}63   & 14{,}4 \\
+B3B3a & 2   & 0{,}0439 & 10{,}66 & 10 & 0{,}394 & 0{,}0495 & 0{,}63   & 31{,}7 \\
+B3bB4 & 7   & 0{,}0439 & 10{,}66 & 10 & 0{,}394 & 0{,}0495 & 2{,}21   & 111 \\
+B2bB5 & 7   & 0{,}0650 & 12{,}97 & 15 & 0{,}374 & 0{,}0457 & 1{,}47   & 33{,}6 \\
+B1bB6 & 6   & 0{,}0536 & 11{,}79 & 10 & 0{,}482 & 0{,}0488 & 2{,}79   & 93{,}7 \\
+B4B5  & 5   & 0{,}0439 & 10{,}66 & 10 & 0{,}394 & 0{,}0495 & 1{,}58   & 79{,}2 \\
+B5B6  & 3   & 0{,}1088 & 16{,}79 & 20 & 0{,}352 & 0{,}0415 & 0{,}38   & 3{,}10 \\
+B6G   & 11  & 0{,}1625 & 20{,}51 & 25 & 0{,}311 & 0{,}0384 & 0{,}77   & 2{,}83 \\[2pt]
+CC1   & 3   & 0{,}0871 & 15{,}02 & 20 & 0{,}282 & 0{,}0423 & 0{,}25   & 3{,}16 \\
+C1C2  & 3   & 0{,}0741 & 13{,}85 & 15 & 0{,}426 & 0{,}0453 & 0{,}81   & 14{,}3 \\
+C2C3  & 5   & 0{,}0566 & 12{,}11 & 15 & 0{,}326 & 0{,}0462 & 0{,}81   & 24{,}3 \\
+C1C1a & 4   & 0{,}0130 & 5{,}81  & 8  & 0{,}264 & 0{,}0602 & 1{,}03   & 586 \\
+C2C2a & 3   & 0{,}0174 & 6{,}72  & 8  & 0{,}353 & 0{,}0585 & 1{,}34   & 427 \\
+C3C3a & 2   & 0{,}0566 & 12{,}11 & 15 & 0{,}326 & 0{,}0462 & 0{,}32   & 9{,}71 \\
+C3bC4 & 7   & 0{,}0566 & 12{,}11 & 15 & 0{,}326 & 0{,}0462 & 1{,}13   & 34 \\
+C2bC5 & 7   & 0{,}0174 & 6{,}72  & 8  & 0{,}353 & 0{,}0585 & 3{,}14   & 997 \\
+C1bC6 & 6   & 0{,}0130 & 5{,}81  & 8  & 0{,}264 & 0{,}0602 & 1{,}54   & 879 \\
+C4C5  & 5   & 0{,}0566 & 12{,}11 & 15 & 0{,}326 & 0{,}0462 & 0{,}81   & 24{,}3 \\
+C5C6  & 3   & 0{,}0741 & 13{,}85 & 15 & 0{,}426 & 0{,}0453 & 0{,}81   & 14{,}3 \\
+C6F   & 11  & 0{,}0871 & 15{,}02 & 20 & 0{,}282 & 0{,}0423 & 0{,}91   & 11{,}6 \\[2pt]
+DD1   & 3   & 0{,}2867 & 27{,}25 & 32 & 0{,}341 & 0{,}0353 & 0{,}18   & 0{,}22 \\
+D1D2  & 3   & 0{,}1434 & 19{,}27 & 20 & 0{,}464 & 0{,}0407 & 0{,}65   & 3{,}04 \\
+D2D3  & 5   & 0{,}1147 & 17{,}24 & 20 & 0{,}371 & 0{,}0413 & 0{,}70   & 5{,}15 \\
+D1D1a & 4   & 0{,}1434 & 19{,}27 & 20 & 0{,}464 & 0{,}0407 & 0{,}86   & 4{,}05 \\
+D2D2a & 3   & 0{,}0287 & 8{,}62  & 10 & 0{,}258 & 0{,}0514 & 0{,}42   & 49{,}4 \\
+D3D3a & 2   & 0{,}1147 & 17{,}24 & 20 & 0{,}371 & 0{,}0413 & 0{,}28   & 2{,}06 \\
+D3bD4 & 7   & 0{,}1147 & 17{,}24 & 20 & 0{,}371 & 0{,}0413 & 0{,}98   & 7{,}21 \\
+D2bD5 & 7   & 0{,}0287 & 8{,}62  & 10 & 0{,}258 & 0{,}0514 & 0{,}98   & 115 \\
+D1bD6 & 6   & 0{,}1434 & 19{,}27 & 20 & 0{,}464 & 0{,}0407 & 1{,}29   & 6{,}08 \\
+D4D5  & 5   & 0{,}1147 & 17{,}24 & 20 & 0{,}371 & 0{,}0413 & 0{,}70   & 5{,}15 \\
+D5D6  & 3   & 0{,}1434 & 19{,}27 & 20 & 0{,}464 & 0{,}0407 & 0{,}65   & 3{,}04 \\
+D6E   & 11  & 0{,}2867 & 27{,}25 & 32 & 0{,}341 & 0{,}0353 & 0{,}67   & 0{,}79 \\[2pt]
+EF    & 30  & 0{,}2867 & 27{,}25 & 32 & 0{,}341 & 0{,}0353 & 1{,}83   & 2{,}15 \\
+FG    & 30  & 0{,}3738 & 31{,}12 & 32 & 0{,}445 & 0{,}0346 & 3{,}06   & 2{,}11 \\
+GH    & 8   & 0{,}5363 & 37{,}27 & 40 & 0{,}434 & 0{,}0326 & 0{,}60   & 0{,}20 \\
+\bottomrule
+\end{longtable}
+
+\section{Liens vers les livrables associés}
+\begin{itemize}
+\item \texttt{results/dimensionnement.xlsx} — classeur Excel comportant 5 feuilles :
+  Radiateurs, Tronçons, Branches, Synthèse, Données.
+\item \texttt{src/compute.py} — script Python source des calculs (lisible, commenté).
+\item \texttt{src/make\_xlsx.py} — génération du fichier Excel à partir des résultats.
+\item \texttt{results/results.json} — base de données numériques brutes (réutilisable).
+\end{itemize}
+
+\end{document}
